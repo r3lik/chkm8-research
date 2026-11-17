@@ -176,6 +176,18 @@ blockquote{{margin:10px 0;padding:10px 16px;border-left:3px solid {t['accent']};
 .spark{{display:inline-flex;align-items:flex-end;gap:2px;height:16px;vertical-align:middle;white-space:nowrap}}
 .spark i{{display:inline-block;width:6px;background:{t['accent']};border-radius:1px;opacity:.85}}
 th{{white-space:nowrap}}
+.meter{{position:relative;display:inline-block;width:56px;height:10px;border-radius:5px;background:{t['line']};vertical-align:middle;margin-right:6px}}
+.meter b{{position:absolute;left:0;top:0;bottom:0;border-radius:5px}}
+.meter i{{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px}}
+.meter i.tg{{background:{t['fg']}}} .meter i.pc{{background:{t['muted']};opacity:.7}}
+.meter b.ok,.tspark i.ok{{background:{t['pos']}}} .meter b.warn{{background:#d39a1f}} .meter b.bad,.tspark i.bad{{background:{t['neg']}}}
+.tspark{{position:relative;display:inline-flex;align-items:flex-end;gap:2px;height:24px;vertical-align:middle;padding-top:2px}}
+.tspark i{{display:inline-block;width:9px;border-radius:1px}}
+.tspark u{{position:absolute;left:-2px;right:-2px;border-top:1.5px dashed {t['fg']};opacity:.55;text-decoration:none}}
+.pill{{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.86em;font-weight:700;white-space:nowrap;color:#fff}}
+.pill.good{{background:{t['pos']}}} .pill.warn{{background:#d39a1f}} .pill.bad{{background:{t['neg']}}}
+.pill .pos,.pill .neg{{color:inherit}}
+td:has(.meter),td:has(.tspark){{white-space:nowrap}} .tile .meter{{width:100%;margin:4px 0 6px}}
 .page table{{table-layout:auto}}
 {"table{font-size:12.5px} td,th{padding:8px 8px} th{letter-spacing:.06em}" if 'Mono' in t['body'] else ''}
 .theme{{margin-top:6px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:{t['accent']}}}
@@ -191,6 +203,54 @@ def sparkify(h):
         out = "".join(f'<i style="height:{2 + SPARK.index(c) * 2}px"></i>' for c in s)
         return f'<span class="spark">{out}</span>'
     return re.sub(r"(?<=>)[^<]+", lambda m: re.sub(f"[{SPARK}]{{3,}}", bars, m.group(0)), h)
+
+WIDGET = re.compile(r"\{\{(bar|spark|good|warn|bad):([^{}]*)\}\}")
+
+def _num(s):
+    return float(s.replace(",", "").replace("$", "").strip())
+
+def _bar(spec):
+    """{{bar:V/T}} or {{bar:V/T@P}}: lower-is-better meter. V = value, T = target, P = share of the period
+    elapsed (0-1, optional). Green = at or under where it should be by now, amber = ahead of pace but still
+    under the target, red = over the target. A dark tick marks the target, a light tick the pace point."""
+    m = re.fullmatch(r"\s*([\d.,$-]+)\s*/\s*([\d.,$]+)\s*(?:@\s*([\d.]+))?\s*", spec)
+    if not m:
+        return spec
+    v, t = max(0.0, _num(m.group(1))), _num(m.group(2)) or 1.0
+    p = float(m.group(3)) if m.group(3) else None
+    lim = t * p if p is not None else t
+    st = "ok" if v <= lim * 1.0001 else ("warn" if v <= t * (1.0001 if p is not None else 1.05) else "bad")
+    scale = max(v, t) * 1.04
+    tick = lambda x, c: f'<i class="{c}" style="left:{x / scale * 100:.1f}%"></i>'
+    return (f'<span class="meter"><b class="{st}" style="width:{min(v, scale) / scale * 100:.1f}%"></b>'
+            + tick(t, "tg") + (tick(t * p, "pc") if p is not None else "") + "</span>")
+
+def _spark(spec):
+    """{{spark:v1,v2,...;T}}: small bars, red when a value is over target T, green otherwise; dashed target line."""
+    vals, _, tgt = spec.partition(";")
+    try:
+        v = [max(0.0, _num(x)) for x in vals.split(",") if x.strip()]
+        t = _num(tgt) if tgt.strip() else None
+    except ValueError:
+        return spec
+    top = max(v + ([t] if t else [])) or 1.0
+    bars = "".join(f'<i class="{"bad" if t is not None and x > t else "ok"}" style="height:{max(2, x / top * 24):.0f}px"></i>'
+                   for x in v)
+    line = f'<u style="bottom:{t / top * 24:.0f}px"></u>' if t else ""
+    return f'<span class="tspark">{bars}{line}</span>'
+
+def widgets(h):
+    """Inline status widgets written in the markdown as {{kind:spec}} (only in text nodes)."""
+    def one(m):
+        k, s = m.group(1), m.group(2)
+        if k == "bar": return _bar(s)
+        if k == "spark": return _spark(s)
+        return f'<span class="pill {k}">{s.strip()}</span>'
+    return re.sub(r"(?<=>)[^<]+", lambda m: WIDGET.sub(one, m.group(0)), h)
+
+def plain_widgets(s):
+    """Text-only email part: drop meters/sparks, keep pill text."""
+    return WIDGET.sub(lambda m: "" if m.group(1) in ("bar", "spark") else m.group(2).strip(), s)
 
 def colorize(h, invert=False):
     """Green/red signed numbers, only inside text nodes (never inside tags/attributes).
@@ -276,7 +336,7 @@ def render(md_text, png, issue, date, ed, theme):
 {(f'<div class="theme">design preview: {theme["name"]}</div>' if PREVIEW else '') if E.get('theme') else f'<div class="theme">design: {theme["name"]}</div>'}</div>
 </div></body></html>"""
     hp = png[:-4] + ".html"
-    open(hp, "w").write(sparkify(colorize(page, invert=E.get("invert", False))))
+    open(hp, "w").write(sparkify(colorize(widgets(page), invert=E.get("invert", False))))
     subprocess.run([BRAVE, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
                     f"--window-size={W},9000", f"--screenshot={png}", f"file://{hp}"], capture_output=True, timeout=120)
     from PIL import Image
@@ -338,7 +398,7 @@ if __name__ == "__main__":
         subject += f" · design {arg('--preview-n', '?')}: {theme['name']}"
     if "--dry" in sys.argv:
         print(subject, "|", theme["name"], "|", png); sys.exit()
-    res = send(subject, re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S), png, to, EDITIONS[ed].get("links"))
+    res = send(subject, plain_widgets(re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)), png, to, EDITIONS[ed].get("links"))
     os.makedirs(f"{HOME}/logs", exist_ok=True)
     with open(f"{HOME}/logs/digest.log", "a") as f: f.write(f"{datetime.now().isoformat()} {md_path} [{ed}/{theme['name']}] {res}\n")
     print(res)
