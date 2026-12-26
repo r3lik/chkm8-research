@@ -165,8 +165,8 @@ tr:last-child td{{border-bottom:none}} td:first-child{{font-weight:600;white-spa
 .tile .l{{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:{t['muted']}}}
 .tile .v{{font-family:{t['head']};font-size:{t.get('tile_v',22)}px;white-space:nowrap;font-weight:700;margin:2px 0}}
 .tile .c{{font-size:12.5px}} .tile .dim{{color:{t['muted']}}}
-section.watch ol,section.radar ol,section.ecosystem ol,section.recommend ol{{list-style:none;padding:0}}
-section.watch ol li,section.radar ol li,section.ecosystem ol li,section.recommend ol li{{background:{t['card']};border:1px solid {t['line']};border-left:4px solid {t['accent']};border-radius:{r}px;padding:12px 15px;margin:10px 0}}
+section.watch ol,section.radar ol,section.ecosystem ol,section.recommend ol,section.moves ol{{list-style:none;padding:0}}
+section.watch ol li,section.radar ol li,section.ecosystem ol li,section.recommend ol li,section.moves ol li{{background:{t['card']};border:1px solid {t['line']};border-left:4px solid {t['accent']};border-radius:{r}px;padding:12px 15px;margin:10px 0}}
 section.book ul{{list-style:none;padding:0}}
 section.book li{{background:{t['card']};border:1px solid {t['line']};border-radius:{r}px;padding:10px 14px;margin:8px 0}}
 blockquote{{margin:10px 0;padding:10px 16px;border-left:3px solid {t['accent']};background:{t['card']};border-radius:0 {r}px {r}px 0}}
